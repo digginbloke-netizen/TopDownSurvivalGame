@@ -12,6 +12,10 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+  const store = {
+    get(k) { try { return +(localStorage.getItem(k) || 0); } catch (e) { return 0; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } },
+  };
   const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 
   // ------------------------------------------------------------------ assets
@@ -123,7 +127,7 @@
       enemies: [], bullets: [], grenades: [], particles: [], pickups: [], corpses: [], drops: [], texts: [],
       wave: 0, intermission: 4, queue: [], spawnT: 0, kills: 0, score: 0, shots: 0, hits: 0,
       cam: { x: p.x, y: p.y, shake: 0 }, fieldT: 0, banner: null, ambientT: 6, hitMarker: 0, dirtyMap: false,
-      best: +(localStorage.getItem('ef_best') || 0),
+      best: store.get('ef_best'),
     };
     banner('HOLD THE CROSSROADS', 'Not one step back!', 3.5);
   }
@@ -644,7 +648,7 @@
       game.corpses.push({ x: p.x, y: p.y, aim: p.aim, team: 'sov', t: 0 });
       bloodPool(p.x, p.y, 1.3);
       game.state = 'dead'; game.deadT = 0;
-      if (game.score > game.best) { game.best = game.score; localStorage.setItem('ef_best', game.score); }
+      if (game.score > game.best) { game.best = game.score; store.set('ef_best', game.score); }
     }
   }
 
@@ -1375,7 +1379,7 @@
     g.globalAlpha = pulse;
     txt(g, 'CLICK OR PRESS ENTER TO DEPLOY', W / 2, H * 0.3 + 270, 20, '#fff', 'center');
     g.globalAlpha = 1;
-    const best = +(localStorage.getItem('ef_best') || 0);
+    const best = store.get('ef_best');
     if (best) txt(g, 'Best score ' + best, W / 2, H * 0.3 + 300, 13, '#c9b48a', 'center', false);
   }
 
