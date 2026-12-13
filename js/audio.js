@@ -104,20 +104,8 @@
     }
   }
 
-  // spoken line through the browser's speech engine, if it has one
-  function say(text) {
-    if (muted || !window.speechSynthesis) return;
-    try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.pitch = 0.6; u.rate = 0.92; u.volume = 1;
-      const v = speechSynthesis.getVoices().find((x) => /en[-_]GB/i.test(x.lang) && /male|daniel|george|arthur/i.test(x.name));
-      if (v) u.voice = v;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
-    } catch (e) { /* no speech engine */ }
-  }
-
   window.SFX = {
-    init, play, say,
+    init, play,
     toggleMute() { muted = !muted; return muted; },
     get muted() { return muted; },
   };

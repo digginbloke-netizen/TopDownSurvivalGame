@@ -125,6 +125,11 @@
       this.posts = [4, 8, 17, 21, 25, 34, 38, 42, 51, 55].map((x) => ({ x: (x + 0.5) * T, y: (TY + 2) * T + 18 }));
       this.playerPost = { x: (this.roadX + 0.5) * T, y: (TY + 2) * T + 18 };
       this.officerPost = { x: (this.roadX + 2.5) * T, y: (TY + 4) * T + 12 };
+      // friendly armour dug in behind the rear wall, firing north over the trench
+      this.panzerPosts = [6.5, 21.5, 36.5, 53.5].map((x) => ({ x: x * T, y: (TY + 7.4) * T }));
+      for (const pp of this.panzerPosts) {
+        for (let y = TY + 5; y <= TY + 9; y++) for (let x = Math.floor(pp.x / T) - 2; x <= Math.floor(pp.x / T) + 2; x++) this.reserve(x, y);
+      }
 
       // ruined village in the rear
       this.building(3, 31, 10, 39, [[6, 31], [7, 31], [10, 35]], 'FLOOR');

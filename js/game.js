@@ -74,7 +74,7 @@
     } else if (game.state === 'dead') {
       if ((code === 'Enter' || code === 'KeyR') && game.deadT > 1.2) startGame(false);
     }
-    if (code === 'KeyM') { SFX.toggleMute(); if (SFX.muted && window.speechSynthesis) speechSynthesis.cancel(); }
+    if (code === 'KeyM') SFX.toggleMute();
   }
 
   // ------------------------------------------------------------------ view
@@ -152,7 +152,7 @@
   function blankGame(state) {
     return {
       state, time: 0, player: null, allies: [], enemies: [], bullets: [], grenades: [], particles: [], pickups: [], corpses: [],
-      drops: [], texts: [], speech: [], strikes: [],
+      drops: [], texts: [], speech: [], strikes: [], panzers: [],
       wave: 0, intermission: 5, queue: [], spawnT: 0, kills: 0, score: 0, shots: 0, hits: 0,
       cam: { x: map.pw / 2, y: map.ph / 2, shake: 0 }, camTarget: null, zoomMul: 1, fieldT: 0, banner: null,
       ambientT: 4, artyT: 3, strikeT: 25, hitMarker: 0, helpT: 0, dirtyMap: false, best: store.get('ef_best'),
@@ -170,6 +170,10 @@
     map.posts.forEach((post, i) => game.allies.push(makeAlly(POST_TYPES[i % POST_TYPES.length], post)));
     game.officer = makeAlly('officer', map.officerPost);
     game.allies.push(game.officer);
+    game.panzers = map.panzerPosts.map((pp, i) => ({
+      kind: 'panzer', team: PT, x: pp.x, y: pp.y, r: 30, angle: -Math.PI / 2, turret: -Math.PI / 2, alive: true,
+      sprite: ['panzer_grey', 'panzer_camo', 'panzer_green', 'panzer_grey'][i % 4], gunT: rand(2, 5), flash: 0, seenT: 0, tgt: null,
+    }));
     game.cam.x = p.x; game.cam.y = p.y;
     if (withIntro) { game.intro = { i: -1, t: 0 }; nextScene(); }
     else beginDefence();
@@ -240,7 +244,6 @@
   }
 
   function skipIntro() {
-    if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
     game.particles = [];
     beginDefence();
   }
@@ -306,7 +309,6 @@
         I.said = true;
         shout(o, 'Stand your ground!', 3.6);
         SFX.play('trenchwhistle', 0.9);
-        setTimeout(() => { if (game && game.state === 'intro') SFX.say('Stand your ground!'); }, 450);
       }
       o.aim = -Math.PI / 2 + (I.t > 0.9 ? Math.sin(I.t * 2) * 0.12 : 0);
       game.artyT -= dt;
@@ -376,6 +378,7 @@
         kind: 'tank', team: ET, x: sp.x, y: sp.y, r: big ? 34 : 30, angle: Math.PI / 2,
         hp: (big ? 1600 : 1100) * (1 + (game.wave - 3) * 0.08), maxHp: 0, speed: big ? 36 : 46, gunT: 3, mgT: 2, mgBurst: 0,
         alive: true, flash: 0, hurt: 0, sprite: big ? 'kv1' : pick(['t34', 't34b', 't34c']), engineT: 0, smokeT: 0, track: 0, big,
+        holdY: rand(map.TY - 8, map.TY - 5) * T, holdX: rand(3, map.w - 3) * T,
       };
       t.maxHp = t.hp;
       game.enemies.push(t);
@@ -721,6 +724,43 @@
     }
   }
 
+  // Friendly armour stays dug in behind the rear wall and lobs shells over the trench,
+  // preferring enemy tanks. Shells are aimed at a point, so they clear the earthworks.
+  function updatePanzers(dt) {
+    const TY = map.TY;
+    for (const z of game.panzers) {
+      z.flash -= dt;
+      z.seenT -= dt;
+      if (z.seenT <= 0) {
+        z.seenT = rand(0.4, 0.7);
+        // sitting on higher ground with spotters, they see over wrecks and cover
+        const nearest = (list, range) => {
+          let best = null, bd = range;
+          for (const e of list) { const d = Math.hypot(e.x - z.x, e.y - z.y); if (d < bd) { bd = d; best = e; } }
+          return best;
+        };
+        const far = game.enemies.filter((e) => e.alive && e.y < (TY - 3) * T);
+        z.tgt = nearest(far.filter((e) => e.kind === 'tank'), 1200) || nearest(far, 900);
+      }
+      const t = z.tgt && z.tgt.alive ? z.tgt : null;
+      const want = t ? Math.atan2(t.y - z.y, t.x - z.x) : -Math.PI / 2;
+      z.angle += clamp(angDiff(z.angle, want), -0.6 * dt, 0.6 * dt);
+      z.gunT -= dt;
+      if (t && z.gunT <= 0 && Math.abs(angDiff(z.angle, want)) < 0.06) {
+        z.gunT = rand(5, 7.5);
+        const mx = z.x + Math.cos(z.angle) * 62, my = z.y + Math.sin(z.angle) * 62;
+        const lead = t.kind === 'tank' ? 0.4 : 0;
+        const ax = t.x + Math.cos(t.angle || 0) * (t.speedNow || 0) * lead + rand(-18, 18), ay = t.y + Math.sin(t.angle || 0) * (t.speedNow || 0) * lead + rand(-18, 18);
+        const a = Math.atan2(ay - my, ax - mx);
+        game.bullets.push({ x: mx, y: my, vx: Math.cos(a) * 700, vy: Math.sin(a) * 700, team: PT, dmg: 0, shell: true, lob: true, range: Math.hypot(ax - mx, ay - my), traveled: 0, pierce: 0, hit: [], owner: z });
+        z.flash = 0.12;
+        smokePuff(mx, my, 6, 1);
+        playAt('tankgun', z.x, z.y, 1.1);
+        game.cam.shake = Math.max(game.cam.shake, 3);
+      }
+    }
+  }
+
   function damageAlly(a, amount) {
     if (!a.alive || amount <= 0) return;
     a.hp -= amount; a.hurt = 0.2;
@@ -744,6 +784,10 @@
       map.flowField((p.x / T) | 0, (p.y / T) | 0, map.tankBlocked, tankField);
     }
     const officers = game.enemies.filter((e) => e.alive && e.A && e.A.officer);
+    for (const z of game.panzers) {
+      const dx = p.x - z.x, dy = p.y - z.y, rr = p.r + z.r, d2 = dx * dx + dy * dy;
+      if (d2 < rr * rr && d2 > 0.01) { const d = Math.sqrt(d2); p.x += dx / d * (rr - d); p.y += dy / d * (rr - d); }
+    }
     for (const e of game.enemies) {
       if (!e.alive) continue;
       if (e.kind === 'tank') updateTank(e, dt); else updateInfantry(e, dt, officers);
@@ -762,6 +806,10 @@
           if (a.kind === 'tank' && b.team === PT && a.speedNow > 15) damageAlly(b, dt * 60);
           if (b.kind === 'tank' && a.team === PT && b.speedNow > 15) damageAlly(a, dt * 60);
         }
+      }
+      for (const z of game.panzers) {
+        const dx = a.x - z.x, dy = a.y - z.y, rr = a.r + z.r, d2 = dx * dx + dy * dy;
+        if (d2 < rr * rr && d2 > 0.01) { const d = Math.sqrt(d2); a.x += dx / d * (rr - d); a.y += dy / d * (rr - d); }
       }
       if (!p.alive) continue;
       const dx = p.x - a.x, dy = p.y - a.y, rr = a.r + p.r, d2 = dx * dx + dy * dy;
@@ -865,8 +913,15 @@
     const tgt = t.tgt && t.tgt.alive ? t.tgt : p;
     const d = dist(t, tgt);
     let targetAng, move = true;
-    if (t.canSee && d < 430) { targetAng = Math.atan2(tgt.y - t.y, tgt.x - t.x); move = d > 260; }
-    else {
+    if (t.y >= t.holdY - 4) {
+      // on the firing line: stop, face the trench and shoot it out
+      move = false;
+      targetAng = t.canSee ? Math.atan2(tgt.y - t.y, tgt.x - t.x) : Math.PI / 2;
+    } else if (t.canSee && d < 430) { targetAng = Math.atan2(tgt.y - t.y, tgt.x - t.x); move = d > 260; }
+    else if (t.y > t.holdY - 4 * T) {
+      // last stretch: roll straight toward its chosen spot on the line
+      targetAng = Math.atan2(t.holdY - t.y, clamp(t.holdX, t.x - 2 * T, t.x + 2 * T) - t.x);
+    } else {
       const s = map.nextStep(tankField, map.tankBlocked, t.x, t.y);
       targetAng = Math.atan2(s.y - t.y, s.x - t.x);
       if (t.canSee && d < 650) targetAng = Math.atan2(tgt.y - t.y, tgt.x - t.x);
@@ -878,6 +933,7 @@
     t.slowF = t.slowF || 1;
     t.x += Math.cos(t.angle) * sp * dt * t.slowF; t.y += Math.sin(t.angle) * sp * dt * t.slowF;
     map.collide(t, t.r * 0.8, true);
+    if (t.y > t.holdY) t.y = t.holdY;
     t.slowF = map.isParapet((t.x / T) | 0, (t.y / T) | 0) ? 0.6 : 1;
     if (sp > 0) {
       t.track += sp * dt;
@@ -984,7 +1040,7 @@
     shout(game.officer, 'Tank down! Well done!');
   }
 
-  function explode(x, y, team, radius, dmg, byPlayer) {
+  function explode(x, y, team, radius, dmg, byPlayer, fromAbove) {
     const p = game.player;
     playAt('explosion', x, y, 1.3);
     const ref = game.state === 'intro' ? game.cam : p;
@@ -1007,7 +1063,7 @@
     decalCtx.fillStyle = g; decalCtx.beginPath(); decalCtx.arc(x, y, radius * 0.6, 0, TAU); decalCtx.fill();
     for (let i = 0; i < 10; i++) { decalCtx.fillStyle = 'rgba(20,14,10,0.35)'; const a = rand(0, TAU), r = rand(radius * 0.3, radius * 0.75); decalCtx.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, rand(2, 5), rand(2, 5)); }
     if (!dmg) return;
-    const reach = (tx, ty) => map.los(x, y, tx, ty, true);
+    const reach = (tx, ty) => fromAbove || map.los(x, y, tx, ty, true);
     for (const e of game.enemies) {
       if (!e.alive) continue;
       const d = Math.hypot(e.x - x, e.y - y), r = radius + e.r;
@@ -1033,6 +1089,12 @@
     const p = game.player;
     for (const b of game.bullets) {
       if (b.dead) continue;
+      if (b.lob) {
+        const st = Math.hypot(b.vx, b.vy) * dt;
+        b.x += b.vx * dt; b.y += b.vy * dt; b.traveled += st;
+        if (b.traveled >= b.range) { b.dead = true; explode(b.x, b.y, PT, 90, 110, false, true); }
+        continue;
+      }
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
       const step = Math.hypot(nx - b.x, ny - b.y);
       // firing over the parapet from right behind it is fine; from further back the parapet stops most rounds
@@ -1188,6 +1250,7 @@
     if (game.state === 'play') {
       updatePlayer(dt);
       updateAllies(dt);
+      updatePanzers(dt);
       updateEnemies(dt);
       updateWaves(dt);
       updateArtillery(dt);
@@ -1314,7 +1377,7 @@
 
   function drawTank(g, t) {
     const a = ATLAS[t.sprite];
-    const s = t.big ? 1.2 : 1.4, w = a[2] * s, h = a[3] * s;
+    const s = t.big ? 1.2 : t.kind === 'panzer' ? 1.45 : 1.4, w = a[2] * s, h = a[3] * s;
     g.save(); g.translate(t.x, t.y); g.rotate(t.angle + Math.PI / 2);
     g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-w / 2 + 6, -h / 2 + 8, w, h);
     g.drawImage(img, a[0], a[1], a[2], a[3], -w / 2, -h / 2, w, h);
@@ -1324,6 +1387,7 @@
       const mx = t.x + Math.cos(t.angle) * 62, my = t.y + Math.sin(t.angle) * 62;
       g.fillStyle = 'rgba(255,210,120,0.9)'; g.beginPath(); g.arc(mx, my, 14, 0, TAU); g.fill();
     }
+    if (t.kind === 'panzer') return;
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(t.x - 36, t.y - 74, 72, 6);
     g.fillStyle = '#d0402c'; g.fillRect(t.x - 35, t.y - 73, 70 * Math.max(0, t.hp / t.maxHp), 4);
   }
@@ -1420,12 +1484,13 @@
     const list = [];
     for (const pr of map.props) if (pr.alive && pr.def.tall && inView(pr.x, pr.y, 160)) list.push({ y: pr.y, prop: pr });
     for (const e of game.enemies) if (e.alive && inView(e.x, e.y, 120)) list.push({ y: e.y + (e.kind === 'tank' ? 30 : 0), e });
+    for (const z of game.panzers) if (inView(z.x, z.y, 120)) list.push({ y: z.y - 30, e: z });
     for (const a of game.allies) if (a.alive && inView(a.x, a.y, 60)) list.push({ y: a.y, e: a });
     if (game.player.alive) list.push({ y: game.player.y, e: game.player });
     list.sort((a, b) => a.y - b.y);
     for (const it of list) {
       if (it.prop) drawProp(g, img, it.prop);
-      else if (it.e.kind === 'tank') drawTank(g, it.e);
+      else if (it.e.kind === 'tank' || it.e.kind === 'panzer') drawTank(g, it.e);
       else if (it.e === game.player) drawSoldier(g, it.e, curWeapon(it.e).def);
       else drawSoldier(g, it.e, it.e.weapon.def);
     }
@@ -1647,6 +1712,7 @@
     g.globalAlpha = 0.85; g.drawImage(minimap, mx, my, mw, mh); g.globalAlpha = 1;
     g.strokeStyle = 'rgba(180,150,100,0.6)'; g.strokeRect(mx + 0.5, my + 0.5, mw, mh);
     const k = mw / map.pw;
+    for (const z of game.panzers) { g.fillStyle = '#7aa8d8'; g.fillRect(mx + z.x * k - 2.5, my + z.y * k - 2.5, 5, 5); }
     for (const a2 of game.allies) { g.fillStyle = '#a8c8e8'; g.fillRect(mx + a2.x * k - 1.5, my + a2.y * k - 1.5, 3, 3); }
     for (const e of game.enemies) {
       g.fillStyle = e.kind === 'tank' ? '#ff8030' : '#e04030';
