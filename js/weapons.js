@@ -22,6 +22,6 @@
   };
   for (const k in W) W[k].id = k;
   window.WEAPONS = W;
-  // Lend-lease and Soviet arms that show up in supply drops.
-  window.SUPPLY_POOL = ['ppsh', 'ppsh', 'ppshBox', 'mosinSniper', 'thompson', 'tommy', 'sten', 'garand', 'lee', 'leeSniper'];
+  // What the quartermaster parachutes in between waves.
+  window.SUPPLY_POOL = ['mp40', 'mp40Stock', 'stg44', 'stg44', 'kar98kSniper', 'ppsh', 'mp40', 'stg44'];
 })();

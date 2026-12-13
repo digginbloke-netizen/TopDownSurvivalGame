@@ -96,13 +96,28 @@
         tone(1800, 1.0, 0.07 * vol, 'sine', 0, 500, pan); break;
       case 'wave':
         tone(220, 0.5, 0.18, 'sawtooth', 0, 0); tone(330, 0.5, 0.15, 'sawtooth', 0.15, 0); tone(440, 0.8, 0.15, 'sawtooth', 0.3, 0); break;
+      case 'trenchwhistle':
+        for (let i = 0; i < 3; i++) { tone(2350, 0.16, 0.12 * vol, 'sine', i * 0.2, 2250); tone(2900, 0.05, 0.05 * vol, 'square', i * 0.2 + 0.08, 2800); }
+        tone(2350, 0.6, 0.12 * vol, 'sine', 0.62, 2300); break;
       case 'engine':
         noise(0.4, 160, 0.8, 0.25 * vol, 'lowpass', 0, pan); break;
     }
   }
 
+  // spoken line through the browser's speech engine, if it has one
+  function say(text) {
+    if (muted || !window.speechSynthesis) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.pitch = 0.6; u.rate = 0.92; u.volume = 1;
+      const v = speechSynthesis.getVoices().find((x) => /en[-_]GB/i.test(x.lang) && /male|daniel|george|arthur/i.test(x.name));
+      if (v) u.voice = v;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch (e) { /* no speech engine */ }
+  }
+
   window.SFX = {
-    init, play,
+    init, play, say,
     toggleMute() { muted = !muted; return muted; },
     get muted() { return muted; },
   };

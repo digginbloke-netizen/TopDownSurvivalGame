@@ -25,6 +25,7 @@
     ruinwall: { sprites: ['ruinwall1', 'ruinwall2', 'ruinwall3', 'ruinwall4'], box: [64, 18], cover: true, tall: true },
     barrel:   { sprites: ['barrel'], box: [18, 12], cover: true, tall: true, crush: true },
     wreck:    { sprites: ['panzer_wreck', 'panzer_wreck2', 't34_wreck', 't34_burnt'], cover: true, tall: true, rotated: true, scale: 1.35 },
+    parapetBag: { sprites: ['sandbag_h'], tall: true },
     fencepit: { sprites: ['fencepit'], box: [70, 22], cover: true, tall: true, low: true },
   };
 
@@ -69,6 +70,7 @@
     idx(x, y) { return y * MW + x; }
     inb(x, y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
     isWall(x, y) { return !this.inb(x, y) || this.wall[y * MW + x] === 1; }
+    isParapet(x, y) { return this.inb(x, y) && this.wall[y * MW + x] === 2; }
     groundAt(x, y) { return this.inb(x, y) ? this.ground[y * MW + x] : G.DIRT; }
 
     // ---------------- generation ----------------
@@ -94,74 +96,88 @@
         }
         this.ground = next;
       }
-      // crossroads
-      this.roadY = 21; this.roadX = 29;
-      for (let x = 0; x < MW; x++) for (let y = this.roadY - 1; y <= this.roadY + 1; y++) this.setG(x, y, G.COBBLE);
-      for (let y = 0; y < MH; y++) for (let x = this.roadX - 1; x <= this.roadX + 1; x++) this.setG(x, y, G.COBBLE);
-      for (let x = 0; x < MW; x++) for (let y = this.roadY - 2; y <= this.roadY + 2; y++) this.reserve(x, y);
-      for (let y = 0; y < MH; y++) for (let x = this.roadX - 2; x <= this.roadX + 2; x++) this.reserve(x, y);
-      // player's position around the crossroads
-      for (let y = 16; y <= 26; y++) for (let x = 23; x <= 35; x++) this.reserve(x, y);
-
-      // ruined houses
-      this.building(5, 4, 16, 12, [[10, 12], [11, 12], [16, 8]], 'FLOOR');
-      this.building(40, 3, 52, 11, [[45, 11], [46, 11], [40, 7]], 'FLOOR2');
-      this.building(6, 29, 17, 38, [[11, 29], [11, 30], [17, 33], [17, 34]], 'FLOOR2');
-      this.building(39, 30, 47, 38, [[42, 30], [42, 31], [39, 34]], 'FLOOR');
-      this.building(50, 27, 56, 33, [[50, 30], [53, 33]], 'FLOOR');
-      this.building(19, 33, 24, 39, [[24, 36], [21, 33], [21, 34]], 'FLOOR2');
-
-      // defensive line north of the crossroads
-      const P = (type, x, y, opt) => this.addProp(type, x, y, opt);
-      P('sandbag', 24.5 * T, 16.3 * T, { sprite: 'sandbag_h2' });
-      P('sandbag', 34.5 * T, 16.3 * T, { sprite: 'sandbag_h2' });
-      P('sandbag', 24.5 * T, 26.6 * T, { sprite: 'sandbag_h3' });
-      P('sandbag', 34.5 * T, 26.6 * T, { sprite: 'sandbag_h3' });
-      P('crate', 22.6 * T, 18.4 * T, { sprite: 'crate4' }); P('rubble', 36.4 * T, 18.6 * T, { sprite: 'rubble4' });
-      P('crate', 22.6 * T, 25.2 * T, { sprite: 'crate1' }); P('rubble', 36.4 * T, 25.4 * T, { sprite: 'rubble2' });
-      P('mgnest', 26 * T, 14.3 * T, { sprite: 'mgnest' });
-      P('mgnest', 33.2 * T, 28.4 * T, { sprite: 'mgnest2' });
-      P('crate', 25.6 * T, 23.9 * T, { sprite: 'ammocrate2' });
-      P('smallprop', 33.4 * T, 19.2 * T, { sprite: 'shellbox2' });
-      P('smallprop', 26 * T, 18.6 * T, { sprite: 'ammocrate' });
-      P('smallprop', 32.9 * T, 24.3 * T, { sprite: 'supplies' });
-
-      // wrecks on the roads
-      P('wreck', (this.roadX) * T + 24, 8 * T, { sprite: 't34_burnt', rot: 0.25 });
-      P('wreck', 46 * T, (this.roadY) * T + 30, { sprite: 'panzer_wreck', rot: Math.PI / 2 + 0.2 });
-      P('wreck', 12 * T, (this.roadY) * T + 12, { sprite: 't34_wreck', rot: -Math.PI / 2 + 0.3 });
-      P('wreck', 36 * T, 36.5 * T, { sprite: 'panzer_wreck2', rot: 2.6 });
-
-      // obstacle belts out in no-man's land
-      for (let i = 0; i < 9; i++) P('hedgehog', (18 + i * 2.9 + R()) * T, (6.5 + R() * 1.5) * T);
-      for (let i = 0; i < 5; i++) P('wire', (19 + i * 4.6) * T, (9.2 + R()) * T);
-      for (let i = 0; i < 6; i++) P('hedgehog', (53 + R() * 3) * T, (14 + i * 2.6) * T);
-      for (let i = 0; i < 3; i++) P('wire', 51.5 * T, (15.5 + i * 3.7) * T);
-
-      // scorched forest band along the south and west
-      let placed = 0, tries = 0;
-      while (placed < 70 && tries++ < 3000) {
-        const x = R() * MW, y = R() * MH;
-        const forest = y > 39 || x < 3.5 || (y < 2.2 && x < 22) || (x > 57 && y > 34);
-        const scattered = R() < 0.06;
-        if (!forest && !scattered) continue;
-        if (this.addProp(R() < 0.82 ? 'tree' : 'stump', x * T, y * T, { random: true })) placed++;
+      // ---- the trench line ----
+      // rows: TY parapet (earth + sandbags), TY+1 timber revetment, TY+2..TY+4 duckboards, TY+5 rear wall
+      const TY = this.TY = 22;
+      this.roadX = 29;
+      this.wstyle = new Uint8Array(MW * MH); // 0 = house, 1 = earthwork
+      const earth = (x, y) => { if (this.inb(x, y)) { this.wall[this.idx(x, y)] = 1; this.wstyle[this.idx(x, y)] = 1; this.setG(x, y, G.MUD); } };
+      for (let y = 0; y < TY; y++) for (let x = this.roadX - 1; x <= this.roadX + 1; x++) this.setG(x, y, G.COBBLE);
+      for (let y = 0; y < TY; y++) for (let x = this.roadX - 2; x <= this.roadX + 2; x++) this.reserve(x, y);
+      for (let x = 0; x < MW; x++) {
+        for (let y = TY - 2; y <= TY + 6; y++) this.reserve(x, y);
+        this.setG(x, TY, G.MUD); this.wall[this.idx(x, TY)] = 2;
+        this.setG(x, TY + 1, G.MUD); this.wall[this.idx(x, TY + 1)] = 2;
+        for (let y = TY + 2; y <= TY + 4; y++) this.setG(x, y, G.FLOOR2);
+        earth(x, TY + 5);
       }
-      this.scatter('log', 8); this.scatter('crate', 10); this.scatter('rubble', 12);
-      this.scatter('smallprop', 34); this.scatter('hedgehog', 8); this.scatter('barrel', 5);
-      this.scatter('ruinwall', 5); this.scatter('fencepit', 2); this.scatter('stump', 8);
+      // communication trenches running back to the rear
+      this.commX = [13, 46];
+      for (const cx of this.commX) {
+        for (let y = TY + 5; y < MH - 4; y++) {
+          this.setG(cx, y, G.FLOOR2); this.wall[this.idx(cx, y)] = 0;
+          earth(cx - 1, y); earth(cx + 1, y);
+          for (let x = cx - 2; x <= cx + 2; x++) this.reserve(x, y);
+        }
+        this.wall[this.idx(cx, TY + 5)] = 0; this.setG(cx, TY + 5, G.FLOOR2);
+      }
+      // firing posts along the parapet (allies), the player's post and the officer's spot
+      this.posts = [4, 8, 17, 21, 25, 34, 38, 42, 51, 55].map((x) => ({ x: (x + 0.5) * T, y: (TY + 2) * T + 18 }));
+      this.playerPost = { x: (this.roadX + 0.5) * T, y: (TY + 2) * T + 18 };
+      this.officerPost = { x: (this.roadX + 2.5) * T, y: (TY + 4) * T + 12 };
 
-      // flat decals
+      // ruined village in the rear
+      this.building(3, 31, 10, 39, [[6, 31], [7, 31], [10, 35]], 'FLOOR');
+      this.building(20, 33, 27, 40, [[23, 33], [24, 33], [20, 37]], 'FLOOR');
+      this.building(50, 31, 57, 39, [[53, 31], [54, 31], [50, 35]], 'FLOOR');
+      // a ruined farmstead out in no-man's land
+      this.building(43, 3, 52, 10, [[47, 10], [48, 10], [43, 6]], 'FLOOR');
+
+      const P = (type, x, y, opt) => this.addProp(type, x, y, opt);
+      // sandbags along the parapet
+      for (let x = 0.9; x < MW; x += 1.85 + R() * 0.15) P('parapetBag', x * T, (TY + 1) * T - 3, { sprite: ['sandbag_h', 'sandbag_h2', 'sandbag_h3'][(R() * 3) | 0] });
+      // ammunition along the rear wall of the trench
+      for (let i = 0; i < 12; i++) {
+        const x = 1 + R() * (MW - 2);
+        if (this.commX.some((c) => Math.abs(c + 0.5 - x) < 1.6)) continue;
+        P('smallprop', x * T, (TY + 4.65) * T, { sprite: ['ammocrate', 'shellbox2', 'greencrate', 'shells', 'backpack', 'helmet_ger'][(R() * 6) | 0] });
+      }
+      // command post behind the line
+      P('crate', 22 * T, 30.6 * T, { sprite: 'ammocrate2' });
+      P('mgnest', 34 * T, 31 * T, { sprite: 'mgnest2' });
+      P('sandbag', 31 * T, 29.4 * T, { sprite: 'sandbag_h' });
+
+      // wrecks and obstacle belts in no-man's land
+      P('wreck', 19 * T, 13 * T, { sprite: 'panzer_wreck', rot: 0.5 });
+      P('wreck', 38 * T, 7 * T, { sprite: 't34_burnt', rot: 2.8 });
+      P('wreck', 52 * T, 16 * T, { sprite: 'panzer_wreck2', rot: -0.9 });
+      P('wreck', 7 * T, 6 * T, { sprite: 't34_wreck', rot: 1.9 });
+      for (let x = 2.5; x < MW - 2; x += 4.7) if (R() > 0.22 && Math.abs(x - this.roadX) > 3) P('wire', x * T, (TY - 3.4 + R() * 0.6) * T);
+      for (let x = 4; x < MW - 2; x += 5.2) if (R() > 0.3 && Math.abs(x - this.roadX) > 3) P('wire', x * T, (TY - 9 + R() * 1.5) * T);
+      for (let i = 0; i < 14; i++) P('hedgehog', (2 + R() * (MW - 4)) * T, (TY - 6.5 + R() * 2.5) * T, { random: true });
+
+      // trees: scorched stragglers out front, woods behind the line
+      let placed = 0, tries = 0;
+      while (placed < 60 && tries++ < 3000) {
+        const x = R() * MW, y = R() * MH;
+        const forest = y > 40 || (y > 28 && (x < 2.5 || x > 57.5));
+        if (!forest && R() > 0.07) continue;
+        if (this.addProp(R() < 0.8 ? 'tree' : 'stump', x * T, y * T, { random: true })) placed++;
+      }
+      this.scatter('log', 7); this.scatter('crate', 6); this.scatter('rubble', 12);
+      this.scatter('smallprop', 26); this.scatter('barrel', 4);
+      this.scatter('ruinwall', 6); this.scatter('fencepit', 2); this.scatter('stump', 10);
+
+      // shell craters, thickest in no-man's land
       const D = (sprite, x, y, rot, alpha) => this.decals.push({ sprite, x, y, rot: rot || 0, alpha: alpha || 1 });
-      for (let i = 0; i < 26; i++) {
-        const x = R() * this.pw, y = R() * this.ph;
+      for (let i = 0; i < 60; i++) {
+        const x = R() * this.pw, y = (i < 45 ? R() * (TY - 1) : R() * MH) * T;
         const g = this.groundAt((x / T) | 0, (y / T) | 0);
-        if (g === G.FLOOR || g === G.FLOOR2 || this.isWall((x / T) | 0, (y / T) | 0)) continue;
+        if (g === G.FLOOR || g === G.FLOOR2 || this.wall[this.idx((x / T) | 0, (y / T) | 0)]) continue;
         if (g === G.COBBLE) D(R() < 0.5 ? 'cobblehole' : 'cobblehole2', x, y, 0, 0.95);
         else D(['crater1', 'crater2', 'crater3', 'crater4', 'crater5'][(R() * 5) | 0], x, y, R() * 6.28, 0.95);
       }
-      D('dugout', 31.3 * T, 15.6 * T, 0, 1);
-      D('pit', 21 * T, 28 * T, 0, 1);
+      D('dugout', 36 * T, 33 * T, 0, 1);
     }
 
     setG(x, y, g) { if (this.inb(x, y)) this.ground[this.idx(x, y)] = g; }
@@ -242,12 +258,12 @@
       this.tankBlocked = new Uint8Array(MW * MH);
       this.propGrid = [];
       for (let i = 0; i < MW * MH; i++) this.propGrid.push([]);
-      for (let i = 0; i < MW * MH; i++) if (this.wall[i]) this.blocked[i] = 1;
+      for (let i = 0; i < MW * MH; i++) if (this.wall[i] === 1) this.blocked[i] = 1;
       for (const p of this.props) this.registerProp(p);
       for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
         let b = 0;
         for (let dy = -1; dy <= 1 && !b; dy++) for (let dx = -1; dx <= 1; dx++)
-          if (this.inb(x + dx, y + dy) && this.wall[this.idx(x + dx, y + dy)]) { b = 1; break; }
+          if (this.inb(x + dx, y + dy) && this.wall[this.idx(x + dx, y + dy)] === 1) { b = 1; break; }
         this.tankBlocked[this.idx(x, y)] = b;
       }
       for (const p of this.props) if (p.def.rotated && p.box) this.markTiles(p.box, this.tankBlocked, 0);
@@ -274,7 +290,7 @@
       for (const list of this.propGrid) { const i = list.indexOf(p); if (i >= 0) list.splice(i, 1); }
       // rebuild infantry blocking grid from walls + remaining props
       this.blocked.fill(0);
-      for (let i = 0; i < MW * MH; i++) if (this.wall[i]) this.blocked[i] = 1;
+      for (let i = 0; i < MW * MH; i++) if (this.wall[i] === 1) this.blocked[i] = 1;
       for (const q of this.props) if (q.alive && q.box && !q.def.passable) this.markTiles(q.box, this.blocked, 6);
     }
 
@@ -311,6 +327,7 @@
       }
       e.x = Math.max(r, Math.min(this.pw - r, e.x));
       e.y = Math.max(r, Math.min(this.ph - r, e.y));
+      if (this.isParapet((e.x / T) | 0, (e.y / T) | 0)) slow = Math.min(slow, 0.45); // clambering over the parapet
       return slow;
     }
 
@@ -333,7 +350,9 @@
     }
 
     // segment vs walls/cover; returns {x,y,t,prop} of first hit or null
-    raycast(x0, y0, x1, y1, ignoreLow) {
+    // ignoreLow: shooter is firing over low cover (sandbags, parapet) right in front of them.
+    // ignoreParapet: this round clears the parapet anyway.
+    raycast(x0, y0, x1, y1, ignoreLow, ignoreParapet) {
       const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
       if (len < 0.001) return null;
       let best = null;
@@ -346,6 +365,7 @@
       let t = 0;
       for (let i = 0; i < 200 && t <= 1; i++) {
         if (this.isWall(tx, ty)) { best = { x: x0 + dx * t, y: y0 + dy * t, t, wall: true }; break; }
+        if (!ignoreLow && !ignoreParapet && this.isParapet(tx, ty) && t > 0) { best = { x: x0 + dx * t, y: y0 + dy * t, t, wall: true, parapet: true }; break; }
         if (tMX < tMY) { t = tMX; tMX += tDX; tx += stepX; } else { t = tMY; tMY += tDY; ty += stepY; }
       }
       // props
@@ -470,9 +490,23 @@
       }
       // walls: top autotile + face strip on cells with open ground beneath
       const isW = (x, y) => this.isWall(x, y);
-      const isFace = (x, y) => this.inb(x, y) && isW(x, y) && !isW(x, y + 1) && this.inb(x, y + 1);
+      const isFace = (x, y) => this.inb(x, y) && isW(x, y) && this.wstyle[this.idx(x, y)] === 0 && !isW(x, y + 1) && this.inb(x, y + 1);
       for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+        // trench parapet: timber revetment facing into the trench
+        if (this.isParapet(x, y) && !this.isParapet(x, y + 1)) {
+          this.drawFace(g, img, 'wf_timber', x, y, (dx) => this.isParapet(x + dx, y) || !this.inb(x + dx, y));
+          g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x * T, (y + 1) * T, T, 12);
+          continue;
+        }
         if (!isW(x, y)) continue;
+        if (this.wstyle[this.idx(x, y)] === 1) {
+          // earthwork: mud already drawn by the ground pass, add a little depth
+          g.fillStyle = 'rgba(0,0,0,0.25)';
+          if (!isW(x, y + 1)) g.fillRect(x * T, (y + 1) * T, T, 8);
+          if (!isW(x + 1, y)) g.fillRect((x + 1) * T, y * T, 6, T);
+          g.fillStyle = 'rgba(255,240,220,0.06)'; g.fillRect(x * T, y * T, T, 4);
+          continue;
+        }
         // drop shadow of the wall onto the floor
         g.fillStyle = 'rgba(0,0,0,0.28)';
         if (!isW(x, y + 1)) g.fillRect(x * T, (y + 1) * T, T, 10);
@@ -518,7 +552,8 @@
       const g = c.getContext('2d');
       const col = ['#5b4630', '#6e5536', '#3f5a2c', '#4b3422', '#5a5a5a', '#7a5236', '#6a5a48'];
       for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-        g.fillStyle = this.wall[this.idx(x, y)] ? '#c9b9a0' : col[this.ground[this.idx(x, y)]];
+        const wv = this.wall[this.idx(x, y)];
+        g.fillStyle = wv === 2 ? '#b8a070' : wv === 1 ? (this.wstyle[this.idx(x, y)] ? '#3a2a1c' : '#c9b9a0') : col[this.ground[this.idx(x, y)]];
         g.fillRect(x * s, y * s, s, s);
       }
       return c;

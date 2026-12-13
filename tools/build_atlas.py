@@ -29,6 +29,7 @@ SPRITES = {
     'wf_brick':  ('Auto-tile-A4-walls-2.png', 480, 384, 96, 96),
     'wt_stone':  ('Auto-tile-A4-Walls-1.png', 672, 0, 96, 144),
     'wf_stone':  ('Auto-tile-A4-walls-2.png', 288, 144, 96, 96),
+    'wf_timber': ('Auto-tile-A4-walls-2.png', 384, 144, 96, 96),
     'wt_rubble': ('Auto-tile-A4-Walls-1.png', 672, 480, 96, 144),
     # --- top-down vehicles ---
     'panzer_grey':  ('tile-B-04.png', 3, 11, 42, 79),
@@ -37,6 +38,9 @@ SPRITES = {
     'panzer_wreck': ('tile-B-04.png', 723, 9, 43, 81),
     'panzer_wreck2': ('tile-B-04.png', 723, 107, 42, 75),
     't34':          ('tile-B-05.png', 195, 2, 42, 90),
+    't34b':         ('tile-B-05.png', 482, 2, 44, 92),
+    't34c':         ('tile-B-05.png', 339, 98, 42, 89),
+    'kv1':          ('tile-B-05.png', 3, 3, 54, 125),
     't34_wreck':    ('tile-B-05.png', 626, 98, 44, 90),
     't34_burnt':    ('tile-B-05.png', 339, 387, 43, 88),
     # --- flat decals ---

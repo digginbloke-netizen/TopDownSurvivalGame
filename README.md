@@ -1,8 +1,12 @@
-# Eastern Front: Hold the Line
+# Erdania
 
-A top-down wave-survival shooter set on the Eastern Front, winter 1942. You are a lone Red Army
-rifleman holding a crossroads among ruined houses, trenches and burnt-out tanks against
-waves of German infantry and Panzers.
+A top-down trench-defence shooter in a world inspired by the Second World War. You and your
+comrades hold a frozen trench line while the enemy throws wave after wave of infantry and
+tanks at you from the north.
+
+The game opens with a short cinematic: your squad running down the trench under artillery
+fire, the line manning the parapet, and the officer's order to stand your ground. Press
+Space or click to skip it. After a death you restart straight into the fight.
 
 Plain HTML5 canvas and JavaScript: no build step, no dependencies.
 
@@ -34,17 +38,22 @@ Then browse to http://localhost:8000. Opening the file directly (`file://`) also
 
 ## Gameplay
 
-- **Waves.** Each wave brings more infantry. Riflemen (Kar98k) arrive first, then MP 40 gunners,
-  StG 44 assault troops, snipers with a red aiming laser, and officers who make nearby soldiers
-  fire faster. Panzers join from wave 3. From wave 3 on, enemies also throw stick grenades.
-- **Panzers** shrug off small-arms fire. Rifles do some damage, but grenades are your real
+- **The trench.** You start in the middle of a sandbagged trench with ten riflemen, gunners and
+  an officer at their posts. Everyone fires over the parapet when standing right behind it; from
+  further back it stops most bullets. You can climb the parapet to go over the top, but you are
+  slowed while crossing it and exposed beyond it.
+- **Your comrades** pick targets and fight on their own. Fallen soldiers are replaced between
+  waves by reinforcements who come up the communication trenches.
+- **Waves.** Each wave brings more infantry. Riflemen arrive first, then PPSh gunners, assault
+  troops, snipers with a red aiming laser, and officers who make nearby soldiers fire faster.
+  Tanks join from wave 3, and heavy tanks from wave 7. From wave 3 on, the enemy also throws
+  grenades and ranges artillery onto the trench: run when you hear the whistle and see the red marker.
+- **Tanks** shrug off small-arms fire. Rifles do some damage, but grenades are your real
   anti-tank weapon. Tanks crush wire, hedgehogs and crates in their path and leave burning wrecks.
-- **Weapons.** All 17 guns from the weapon pack are in the game. You start with a Mosin-Nagant and
-  a TT-33. German weapons drop from the dead. Between waves a Lend-Lease supply crate parachutes
-  in with a new weapon (PPSh-41, Thompson, Sten, M1 Garand, Lee-Enfield, scoped rifles…) plus
-  ammo, a medkit and grenades.
-- **Cover.** Walls, sandbags, crates, logs and wrecks stop bullets. You can fire over sandbags you
-  stand right behind. Barbed wire slows you down.
+- **Weapons.** All 17 guns from the weapon pack are in the game. You start with a Kar98k and a
+  Luger. Enemy weapons drop from the dead. Between waves a supply crate lands in the trench with a
+  new weapon (MP 40, StG 44, scoped Kar98k…) plus ammo, a medkit and grenades.
+- **Cover.** Walls, sandbags, crates, logs and wrecks stop bullets. Barbed wire slows you down.
 
 ## Project layout
 
@@ -54,7 +63,7 @@ js/atlas_data.js        sprite rectangles (generated)
 js/weapons.js           weapon stats
 js/audio.js             procedural WebAudio sound effects
 js/map.js               map generation, autotiling, collision, pathfinding, line of sight
-js/game.js              game loop, player, enemy AI, tanks, combat, HUD
+js/game.js              intro, game loop, player, allies, enemy AI, tanks, combat, HUD
 assets/atlas.png        packed sprite atlas (generated)
 assets/source/          original art: Eastern Front tileset + WW2 weapons pack
 tools/build_atlas.py    rebuilds the atlas from assets/source
@@ -68,4 +77,5 @@ To add or change sprites, edit the `SPRITES` table in `tools/build_atlas.py` and
 - `assets/source/eastern_front/`: WWII Eastern Front tileset (RPG-Maker style A2/A4 autotiles and B object sheets).
 - `assets/source/weapons/`: WW2 Weapons Pack 1 (side-view pixel-art guns).
 
-Soldiers, effects and all sound are generated in code.
+Soldiers, effects and all sound are generated in code. The officer's line uses the browser's
+speech synthesis. Title cards use the IM Fell English SC font from Google Fonts (falls back to Georgia).
