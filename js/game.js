@@ -43,6 +43,8 @@
     if (!game) return;
     if (game.state === 'title' && e.button === 0) { startGame(true); clearMouse(); }
     else if (game.state === 'intro') { skipIntro(); clearMouse(); }
+    else if (game.state === 'outro') { endOutro(); clearMouse(); }
+    else if (game.state === 'demo' && game.demoT > 3) { backToTitle(); clearMouse(); }
     else if (game.state === 'dead' && game.deadT > 1.2) { startGame(false); clearMouse(); }
     else if (game.state === 'pause') { game.state = 'play'; clearMouse(); }
   });
@@ -71,6 +73,10 @@
       if (code === 'Enter' || code === 'Space') startGame(true);
     } else if (game.state === 'intro') {
       if (code === 'Enter' || code === 'Space' || code === 'Escape') skipIntro();
+    } else if (game.state === 'outro') {
+      if (code === 'Enter' || code === 'Space' || code === 'Escape') endOutro();
+    } else if (game.state === 'demo') {
+      if ((code === 'Enter' || code === 'Space') && game.demoT > 3) backToTitle();
     } else if (game.state === 'dead') {
       if ((code === 'Enter' || code === 'KeyR') && game.deadT > 1.2) startGame(false);
     }
@@ -88,7 +94,7 @@
   addEventListener('resize', resize);
   resize();
   function viewZoom() { return clamp(Math.min(W / 980, H / 590), 0.8, 2.6); }
-  function curZoom() { return viewZoom() * (game && game.state === 'intro' ? game.zoomMul : 1); }
+  function curZoom() { return viewZoom() * (game && (game.state === 'intro' || game.state === 'outro') ? game.zoomMul : 1); }
 
   // ------------------------------------------------------------------ archetypes
   // attackers
@@ -334,6 +340,169 @@
     if (I.t >= sc.d) nextScene();
   }
 
+  // ------------------------------------------------------------------ outro
+  // After wave 6: while the line is busy firing, an enemy infiltrator slips into the trench
+  // and knifes the officer; the player turns and drops him with the pistol. Then the demo card.
+  function startOutro() {
+    const TY = map.TY, p = game.player;
+    if (game.score > game.best) { game.best = game.score; store.set('ef_best', game.score); }
+    game.state = 'outro';
+    game.bullets = []; game.grenades = []; game.strikes = []; game.drops = []; game.speech = []; game.banner = null;
+    game.pickups = game.pickups.filter((k) => k.type !== 'weapon');
+    if (!game.officer.alive) { game.officer = makeAlly('officer', map.officerPost); game.allies.push(game.officer); }
+    for (const a of game.allies) {
+      a.path = []; a.x = a.post.x; a.y = a.post.y; a.moving = false; a.vx = a.vy = 0;
+      a.aim = -Math.PI / 2 + (a.x < game.officer.x ? -0.45 : 0.45) + rand(-0.2, 0.2);
+      a.outroFire = rand(0.2, 1.5);
+    }
+    for (const m of game.mgs) if (m.gunner && m.gunner.alive) { m.gunner.x = m.x - Math.cos(m.aim) * 26; m.gunner.y = m.y - Math.sin(m.aim) * 26; }
+    p.x = map.playerPost.x; p.y = map.playerPost.y; p.vx = p.vy = 0; p.moving = false; p.slot = 0; p.reload = 0;
+    p.aim = -Math.PI / 2 - 0.3; p.hp = Math.max(p.hp, 1);
+    const o = game.officer;
+    o.aim = -Math.PI / 2; o.x = o.post.x; o.y = o.post.y;
+    const sx = o.x + 4.5 * T;
+    game.infil = makeSoldier(ET, sx, (TY - 0.7) * T);
+    Object.assign(game.infil, { kind: 'infiltrator', knife: true, lunge: 0, aim: Math.PI / 2,
+      path: [{ x: sx, y: (TY + 3.1) * T, v: 55 }, { x: o.x + 40, y: o.y + 6, v: 70 }] });
+    game.outro = { t: 0, phase: 'busy', pt: 0, shots: 0, statShots: game.shots };
+    game.zoomMul = 1.75;
+    game.camTarget = { x: o.x + 1.6 * T, y: (TY + 2.6) * T };
+    game.cam.x = game.camTarget.x; game.cam.y = game.camTarget.y;
+    game.artyT = 0.4;
+    SFX.play('wave');
+  }
+
+  function endOutro() {
+    game.shots = game.outro.statShots; // scripted shots don't count against accuracy
+    game.state = 'demo'; game.demoT = 0;
+  }
+
+  function backToTitle() {
+    game = blankGame('title');
+    game.dirtyMap = true; // the battle left wrecks and craters: rebuild before the next run
+  }
+
+  function outroFade() {
+    const O = game.outro;
+    const fin = clamp(1 - O.t / 1.2, 0, 1);
+    const fout = O.phase === 'fade' ? clamp(O.pt / 1.4, 0, 1) : 0;
+    return Math.max(fin, fout);
+  }
+
+  function updateOutro(dt) {
+    const O = game.outro, TY = map.TY, p = game.player, o = game.officer, k = game.infil;
+    O.t += dt; O.pt += dt;
+    // the line keeps up its fire to the north-west and north-east
+    const busy = O.phase === 'busy' || O.phase === 'stab';
+    for (const a of game.allies) {
+      if (!a.alive || a === o) continue;
+      a.cool -= dt; a.recoil = Math.max(0, a.recoil - dt * 40); a.flash -= dt;
+      if (a.mg) {
+        const m = a.mg;
+        m.cool -= dt; m.flash -= dt; m.recoil = Math.max(0, m.recoil - dt * 40);
+        a.outroFire -= dt;
+        if (a.outroFire <= 0 && m.burst <= 0) { m.burst = randi(7, 12); m.aim = -Math.PI / 2 + (m.x < o.x ? -0.5 : 0.5) + rand(-0.2, 0.2); a.outroFire = rand(1.4, 2.6); }
+        if (m.burst > 0 && m.cool <= 0) { mgShoot(m, 0, 3); m.burst--; m.belt = MG.belt; }
+        a.aim = m.aim; a.x = m.x - Math.cos(m.aim) * 26; a.y = m.y - Math.sin(m.aim) * 26;
+        continue;
+      }
+      a.outroFire -= dt;
+      if (a.outroFire <= 0) {
+        a.outroFire = rand(0.9, 2.4);
+        a.aim = -Math.PI / 2 + (a.x < o.x ? -0.45 : 0.45) + rand(-0.25, 0.25);
+        fire(a, a.weapon, { err: 2, dmg: 0 });
+        a.weapon.mag = a.weapon.def.mag;
+      }
+    }
+    p.cool -= dt; p.recoil = Math.max(0, p.recoil - dt * 40); p.flash -= dt;
+    if (busy && O.phase === 'busy') {
+      O.pFire = (O.pFire === undefined ? 1.2 : O.pFire) - dt;
+      if (O.pFire <= 0) { O.pFire = rand(1.8, 2.6); p.aim = -Math.PI / 2 - 0.3 + rand(-0.15, 0.15); fire(p, curWeapon(p), {}); curWeapon(p).mag = curWeapon(p).def.mag; }
+    }
+    game.artyT -= dt;
+    if (game.artyT <= 0) { game.artyT = rand(0.9, 1.8); backgroundShell(game.cam.x, 700, (TY - 12) * T, (TY - 5) * T); }
+    if (!busy) game.artyT = Math.max(game.artyT, 0.5);
+    if (O.t > 0.6 && !O.ordered) { O.ordered = true; shout(o, 'Keep firing! Left and right!', 2.6); }
+
+    // the infiltrator creeps in over the parapet, then along the trench to the officer's back
+    if (O.phase === 'busy' && O.t > 1.8 && k.alive) {
+      const wp = k.path[0];
+      if (wp) {
+        const dx = wp.x - k.x, dy = wp.y - k.y, d = Math.hypot(dx, dy);
+        if (d < 4) k.path.shift();
+        else { k.x += dx / d * wp.v * dt; k.y += dy / d * wp.v * dt; k.moveAng = Math.atan2(dy, dx); k.moving = true; k.walk += dt * wp.v / 14; }
+        k.aim += clamp(angDiff(k.aim, Math.atan2(o.y - k.y, o.x - k.x)), -3 * dt, 3 * dt);
+      } else { O.phase = 'stab'; O.pt = 0; k.moving = false; }
+    }
+    if (O.phase === 'stab') {
+      k.aim = Math.atan2(o.y - k.y, o.x - k.x);
+      k.lunge = O.pt < 0.25 ? O.pt * 48 : Math.max(0, 12 - (O.pt - 0.25) * 30);
+      if (!O.stabbed && O.pt > 0.2) {
+        O.stabbed = true;
+        o.hurt = 0.4; bloodSplat(o.x, o.y, 8, Math.cos(k.aim), Math.sin(k.aim));
+        SFX.play('hit', 1); SFX.play('hurt', 0.8);
+        shout(o, 'Ngh-!', 1.2);
+      }
+      if (O.stabbed && o.alive && O.pt > 0.9) {
+        o.alive = false;
+        game.corpses.push({ x: o.x, y: o.y, aim: k.aim, team: PT, t: -60, officer: true });
+        bloodPool(o.x, o.y, 1.1);
+      }
+      // the player hears it, turns and draws the Luger
+      if (O.pt > 1.1) {
+        if (p.slot !== 1) { p.slot = 1; SFX.play('reload', 0.6); }
+        const want = Math.atan2(k.y - p.y, k.x - p.x);
+        p.aim += clamp(angDiff(p.aim, want), -7 * dt, 7 * dt);
+        k.aim += clamp(angDiff(k.aim, Math.atan2(p.y - k.y, p.x - k.x)), -2 * dt, 2 * dt);
+        const shotAt = [1.75, 2.2];
+        if (O.shots < 2 && O.pt > shotAt[O.shots]) {
+          p.aim = want;
+          fire(p, curWeapon(p), {});
+          const b = game.bullets[game.bullets.length - 1];
+          if (b) b.range = Math.max(10, Math.hypot(k.x - b.x, k.y - b.y));
+          O.shots++;
+          k.hurt = 0.2; bloodSplat(k.x, k.y, 5, Math.cos(want), Math.sin(want)); SFX.play('hit', 0.9);
+          k.x += Math.cos(want) * 6; k.y += Math.sin(want) * 6;
+          if (O.shots === 2) {
+            k.alive = false;
+            game.corpses.push({ x: k.x, y: k.y, aim: want, team: ET, t: -60 });
+            bloodPool(k.x, k.y, 1);
+          }
+        }
+      }
+      if (O.pt > 4.4) { O.phase = 'fade'; O.pt = 0; }
+    }
+    k.hurt -= dt;
+    if (O.phase === 'fade' && O.pt > 1.6) endOutro();
+  }
+
+  function drawOutroOverlay(g) {
+    const bar = Math.round(H * 0.1);
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar);
+    const f = outroFade();
+    if (f > 0) { g.fillStyle = `rgba(0,0,0,${f})`; g.fillRect(0, 0, W, H); }
+    g.globalAlpha = 0.55;
+    txt(g, 'Space / click to skip', W - 20, H - bar / 2 + 5, 12, '#bba98a', 'right', false);
+    g.globalAlpha = 1;
+  }
+
+  function drawDemoEnd(g) {
+    const t = game.demoT;
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center';
+    g.globalAlpha = clamp((t - 0.4) / 1.2, 0, 1);
+    const size = Math.min(64, W / 14);
+    g.font = `${size}px ${CARD_FONT}`; g.fillStyle = '#e9dcbc';
+    g.fillText('Demo in Progress', W / 2, H / 2 + size * 0.3);
+    g.fillStyle = 'rgba(200,170,110,0.8)';
+    g.fillRect(W / 2 - size * 3, H / 2 + size * 0.6, size * 6, 1.5);
+    g.globalAlpha = clamp((t - 2.2) / 1, 0, 1);
+    const acc = game.shots ? Math.round(game.hits / game.shots * 100) : 0;
+    txt(g, `Score ${game.score}    Kills ${game.kills}    Accuracy ${acc}%`, W / 2, H / 2 + size + 30, 14, '#bba98a', 'center', false);
+    if (t > 3) txt(g, 'Click to return to the title', W / 2, H / 2 + size + 60, 13, '#8a7c62', 'center', false);
+    g.globalAlpha = 1;
+  }
+
   // ------------------------------------------------------------------ waves
   function composeWave(n) {
     const q = [];
@@ -427,6 +596,7 @@
         game.spawnT = rand(0.6, 1.5) / (1 + game.wave * 0.05);
       }
     } else if (!game.enemies.length) {
+      if (game.wave === 6) { startOutro(); return; }
       game.intermission = 15;
       game.score += 500 * game.wave;
       banner('WAVE ' + game.wave + ' REPELLED', 'Reinforcements and supplies on the way. [Enter] to face the next wave early', 4);
@@ -571,7 +741,7 @@
   }
 
   function playAt(name, x, y, boost) {
-    const c = game.state === 'intro' ? game.cam : game.player;
+    const c = (game.state === 'intro' || game.state === 'outro') ? game.cam : game.player;
     const d = Math.hypot(x - c.x, y - c.y);
     const v = clamp(1 - d / 1600, 0, 1) * (boost || 1);
     SFX.play(name, v * v, clamp((x - c.x) / 700, -0.8, 0.8));
@@ -1152,7 +1322,7 @@
   function explode(x, y, team, radius, dmg, byPlayer, fromAbove) {
     const p = game.player;
     playAt('explosion', x, y, 1.3);
-    const ref = game.state === 'intro' ? game.cam : p;
+    const ref = (game.state === 'intro' || game.state === 'outro') ? game.cam : p;
     game.cam.shake = Math.max(game.cam.shake, clamp(26 - dist({ x, y }, ref) / 40, dmg ? 4 : 1, 22));
     for (let i = 0; i < 26; i++) {
       const a = rand(0, TAU), s = rand(40, 260);
@@ -1356,6 +1526,8 @@
     mouse.wx = (mouse.x - W / 2) / zoom + game.cam.x;
     mouse.wy = (mouse.y - H / 2) / zoom + game.cam.y;
     if (game.state === 'intro') updateIntro(dt);
+    if (game.state === 'outro') updateOutro(dt);
+    if (game.state === 'demo') game.demoT += dt;
     if (game.state === 'play') {
       updatePlayer(dt);
       updateAllies(dt);
@@ -1368,13 +1540,13 @@
       game.helpT -= dt;
     }
     if (game.state === 'dead') { updateAllies(dt); updateEnemies(dt); game.deadT += dt; }
-    if (game.state === 'play' || game.state === 'dead' || game.state === 'intro') {
+    if (game.state === 'play' || game.state === 'dead' || (game.state === 'intro' || game.state === 'outro')) {
       updateBullets(dt);
       updateGrenades(dt);
       updateParticles(dt);
     }
     let tx, ty, rate = 8;
-    if (game.state === 'intro' && game.camTarget) { tx = game.camTarget.x; ty = game.camTarget.y; rate = 3; }
+    if ((game.state === 'intro' || game.state === 'outro') && game.camTarget) { tx = game.camTarget.x; ty = game.camTarget.y; rate = 3; }
     else {
       const lead = curWeapon(p).def.scope ? 0.45 : 0.22;
       tx = p.x + (mouse.wx - p.x) * lead; ty = p.y + (mouse.wy - p.y) * lead;
@@ -1449,6 +1621,14 @@
         g.fillStyle = 'rgba(255,255,220,0.9)';
         g.beginPath(); g.arc(mx + 2, 4, 3.5, 0, TAU); g.fill();
       }
+    }
+    if (s.knife) {
+      const l = s.lunge || 0;
+      g.strokeStyle = C.coat; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, 10); g.lineTo(10 + l, 7); g.stroke();
+      g.fillStyle = '#3a2a1c'; g.fillRect(8 + l, 5.5, 5, 3);
+      g.fillStyle = '#cfd3d6'; g.fillRect(13 + l, 5.8, 10, 2.4);
+      g.fillStyle = C.skin; g.beginPath(); g.arc(10 + l, 7, 2.6, 0, TAU); g.fill();
     }
     if (s.kind === 'officer') {
       // peaked cap
@@ -1563,6 +1743,7 @@
     g.fillStyle = '#0d0b09'; g.fillRect(0, 0, W, H);
     if (!map || !game) { txt(g, 'Loading…', W / 2, H / 2, 20, '#e8dcc0', 'center'); return; }
     if (game.state === 'title') { drawStart(g); return; }
+    if (game.state === 'demo') { drawDemoEnd(g); return; }
     const zoom = curZoom();
     const sh = game.cam.shake;
     const cx = game.cam.x + rand(-sh, sh) * 0.5, cy = game.cam.y + rand(-sh, sh) * 0.5;
@@ -1597,13 +1778,14 @@
     for (const a of game.allies) if (a.alive && inView(a.x, a.y, 60)) list.push({ y: a.y, e: a });
     for (const m of game.mgs) if (inView(m.x, m.y, 60)) list.push({ y: m.y, mg: m });
     if (game.player.alive) list.push({ y: game.player.y, e: game.player });
+    if (game.state === 'outro' && game.infil && game.infil.alive) list.push({ y: game.infil.y, e: game.infil });
     list.sort((a, b) => a.y - b.y);
     for (const it of list) {
       if (it.prop) drawProp(g, img, it.prop);
       else if (it.mg) drawMG(g, it.mg);
       else if (it.e.kind === 'tank' || it.e.kind === 'panzer') drawTank(g, it.e);
       else if (it.e === game.player) drawSoldier(g, it.e, curWeapon(it.e).def);
-      else drawSoldier(g, it.e, it.e.mg && !it.e.moving ? null : it.e.weapon.def);
+      else drawSoldier(g, it.e, it.e.knife || (it.e.mg && !it.e.moving) ? null : it.e.weapon.def);
     }
     // marker over the player so they stand out among their comrades
     if (game.state === 'play' && game.player.alive) {
@@ -1684,6 +1866,7 @@
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     drawAtmosphere(g, zoom);
     if (game.state === 'intro') { drawIntroOverlay(g); return; }
+    if (game.state === 'outro') { drawOutroOverlay(g); return; }
     drawHUD(g);
     if (game.state === 'pause') drawPause(g);
     if (game.state === 'dead') drawDead(g);

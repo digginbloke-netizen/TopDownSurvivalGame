@@ -8,6 +8,9 @@ The game opens with a short cinematic: your squad running down the trench under 
 fire, the line manning the parapet, and the officer's order to stand your ground. Press
 Space or click to skip it. After a death you restart straight into the fight.
 
+This is a demo: holding out through wave 6 plays a closing cutscene and ends on a
+"Demo in Progress" card.
+
 Plain HTML5 canvas and JavaScript: no build step, no dependencies.
 
 ## Play
