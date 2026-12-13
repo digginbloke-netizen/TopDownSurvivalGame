@@ -96,7 +96,7 @@
     rifle:   { hp: 60,  speed: 72,  weapon: 'mosin',       range: [240, 520], dmg: 28, burst: [1, 1], pause: [2.0, 3.0], err: 3.5, score: 100 },
     smg:     { hp: 65,  speed: 102, weapon: 'ppsh',        range: [90, 240],  dmg: 7,  burst: [5, 9], pause: [0.9, 1.5], err: 7,   score: 120 },
     smg2:    { hp: 65,  speed: 102, weapon: 'ppshBox',     range: [100, 260], dmg: 7,  burst: [4, 7], pause: [0.9, 1.4], err: 6,   score: 120 },
-    assault: { hp: 85,  speed: 90,  weapon: 'tommy',       range: [130, 320], dmg: 9,  burst: [4, 7], pause: [1.0, 1.6], err: 5,   score: 150 },
+    assault: { hp: 85,  speed: 90,  weapon: 'ppsh',        range: [130, 320], dmg: 9,  burst: [4, 7], pause: [1.0, 1.6], err: 5,   score: 150 },
     sniper:  { hp: 50,  speed: 62,  weapon: 'mosinSniper', range: [420, 760], dmg: 46, burst: [1, 1], pause: [3.5, 4.5], err: 0.8, score: 200, laser: 1.3 },
     officer: { hp: 110, speed: 84,  weapon: 'tt33',        range: [140, 320], dmg: 11, burst: [1, 1], pause: [0.7, 1.0], err: 4,   score: 250, officer: true },
   };
@@ -106,8 +106,11 @@
     smg:     { weapon: 'mp40',   dmg: 11, burst: [3, 6], pause: [1.0, 1.6], err: 6,   range: 330 },
     assault: { weapon: 'stg44',  dmg: 14, burst: [3, 5], pause: [0.9, 1.4], err: 4,   range: 480 },
     officer: { weapon: 'luger',  dmg: 12, burst: [1, 1], pause: [0.8, 1.2], err: 4,   range: 280, officer: true },
+    mg:      { weapon: 'luger',  dmg: 10, burst: [8, 14], pause: [0.9, 1.6], err: 6,   range: 780, mg: true },
   };
-  const POST_TYPES = ['rifle', 'rifle', 'smg', 'rifle', 'assault', 'rifle', 'smg', 'rifle', 'rifle', 'smg'];
+  // the MG 42 on its mount: belt-fed, very fast, traverses about 65 degrees either side of north
+  const MG = { rpm: 1150, belt: 75, reload: 4.2, speed: 1150, range: 950, arc: 1.15 };
+  const POST_TYPES = ['rifle', 'mg', 'smg', 'rifle', 'mg', 'rifle', 'mg', 'rifle', 'mg', 'smg'];
   const SHOUTS = ['Stand your ground!', 'Hold the line!', 'Here they come!', 'Fire at will!', 'Steady, lads!', 'Not one step back!'];
 
   // ------------------------------------------------------------------ game state
@@ -146,13 +149,14 @@
       hp: type === 'officer' ? 120 : 80, maxHp: type === 'officer' ? 120 : 80,
       burst: 0, fireT: rand(0.5, 2), seenT: 0, tgt: null,
     });
+    if (type === 'mg') { a.mg = game.mgs.find((m) => m.post === post); if (a.mg) a.mg.gunner = a; }
     return a;
   }
 
   function blankGame(state) {
     return {
       state, time: 0, player: null, allies: [], enemies: [], bullets: [], grenades: [], particles: [], pickups: [], corpses: [],
-      drops: [], texts: [], speech: [], strikes: [], panzers: [],
+      drops: [], texts: [], speech: [], strikes: [], panzers: [], mgs: [],
       wave: 0, intermission: 5, queue: [], spawnT: 0, kills: 0, score: 0, shots: 0, hits: 0,
       cam: { x: map.pw / 2, y: map.ph / 2, shake: 0 }, camTarget: null, zoomMul: 1, fieldT: 0, banner: null,
       ambientT: 4, artyT: 3, strikeT: 25, hitMarker: 0, helpT: 0, dirtyMap: false, best: store.get('ef_best'),
@@ -167,6 +171,11 @@
     p.weapons = [newWeapon('kar98k'), newWeapon('luger')];
     p.slot = 0; p.grenades = 3; p.stamina = 1; p.boltT = 0; p.kind = 'player';
     game.player = p;
+    map.posts.forEach((post, i) => {
+      if (POST_TYPES[i % POST_TYPES.length] === 'mg') {
+        game.mgs.push({ post, x: post.x, y: post.y - 26, aim: -Math.PI / 2, belt: MG.belt, reload: 0, cool: 0, burst: 0, fireT: rand(0.5, 1.5), flash: 0, recoil: 0, gunner: null, shot: 0 });
+      }
+    });
     map.posts.forEach((post, i) => game.allies.push(makeAlly(POST_TYPES[i % POST_TYPES.length], post)));
     game.officer = makeAlly('officer', map.officerPost);
     game.allies.push(game.officer);
@@ -290,6 +299,14 @@
       for (const a of game.allies) {
         if (a.kind === 'officer') continue;
         a.introFire -= dt;
+        if (a.mg) {
+          const m = a.mg;
+          m.cool -= dt; m.flash -= dt; m.recoil = Math.max(0, m.recoil - dt * 40);
+          if (a.introFire <= 0 && m.burst <= 0) { m.burst = randi(6, 11); m.aim = -Math.PI / 2 + rand(-0.4, 0.4); a.introFire = rand(2, 4); }
+          if (m.burst > 0 && m.cool <= 0) { mgShoot(m, 0, 3); m.burst--; m.belt = MG.belt; }
+          a.aim = m.aim;
+          continue;
+        }
         if (a.introFire <= 0) {
           a.introFire = rand(1.5, 4.5);
           a.aim = -Math.PI / 2 + rand(-0.3, 0.3);
@@ -689,6 +706,7 @@
       if (!a.alive) continue;
       const A = a.A, w = a.weapon;
       a.cool -= dt; a.recoil = Math.max(0, a.recoil - dt * 40); a.flash -= dt; a.hurt -= dt;
+      if (a.mg && !a.path.length && Math.hypot(a.post.x - a.x, a.post.y - a.y) < 40) { updateMG(a.mg, a, dt); continue; }
       // move along the reinforcement path, then hold the post
       let goal = a.path.length ? a.path[0] : a.post;
       let gd = Math.hypot(goal.x - a.x, goal.y - a.y);
@@ -722,6 +740,97 @@
         }
       } else a.burst = 0;
     }
+  }
+
+  function mgShoot(m, dmg, err) {
+    const c = Math.cos(m.aim), sn = Math.sin(m.aim);
+    const mx = m.x + c * 40, my = m.y + sn * 40;
+    const a = m.aim + gauss() * err * Math.PI / 180;
+    game.bullets.push({
+      x: mx, y: my, vx: Math.cos(a) * MG.speed, vy: Math.sin(a) * MG.speed, team: PT, dmg, range: MG.range, traveled: 0, pierce: 1,
+      hit: [], big: true, owner: m.gunner, wdef: { sound: 'smg' }, byPlayer: false, lucky: false,
+    });
+    m.belt--; m.cool = 60 / MG.rpm; m.flash = 0.05; m.recoil = 3;
+    m.shot++;
+    game.particles.push({ type: 'casing', x: m.x + c * 4, y: m.y + sn * 4, vx: -sn * rand(50, 100) + rand(-20, 20), vy: c * rand(50, 100) + rand(-20, 20), life: 1.4, max: 1.4, rot: rand(0, TAU), vr: rand(-15, 15) });
+    if (m.shot % 2 === 0) smokePuff(mx, my, 1, 0.4);
+    playAt('assault', m.x, m.y, 0.65);
+  }
+
+  function updateMG(m, a, dt) {
+    const A = a.A;
+    m.cool -= dt; m.flash -= dt; m.recoil = Math.max(0, m.recoil - dt * 40);
+    // the gunner sits behind the gun and moves with it
+    const c = Math.cos(m.aim), sn = Math.sin(m.aim);
+    a.x += (m.x - c * 26 - a.x) * Math.min(1, dt * 8); a.y += (m.y - sn * 26 - a.y) * Math.min(1, dt * 8);
+    a.aim = m.aim; a.moving = false;
+    if (m.reload > 0) { m.reload -= dt; if (m.reload <= 0) m.belt = MG.belt; return; }
+    if (m.belt <= 0) { m.reload = MG.reload; playAt('reload', m.x, m.y, 0.6); return; }
+    a.seenT -= dt;
+    if (a.seenT <= 0) {
+      a.seenT = rand(0.2, 0.35);
+      const inArc = game.enemies.filter((e) => e.alive && e.kind !== 'tank' && Math.abs(angDiff(-Math.PI / 2, Math.atan2(e.y - m.y, e.x - m.x))) < MG.arc);
+      const r = nearestVisible(m, inArc, A.range);
+      a.tgt = r ? r.t : null;
+    }
+    const t = a.tgt && a.tgt.alive ? a.tgt : null;
+    const want = t ? Math.atan2(t.y - m.y, t.x - m.x) : -Math.PI / 2;
+    m.aim += clamp(angDiff(m.aim, want), -2.4 * dt, 2.4 * dt);
+    m.fireT -= dt;
+    if (t && Math.abs(angDiff(m.aim, want)) < 0.12) {
+      if (m.fireT <= 0 && m.burst <= 0) m.burst = randi(A.burst[0], A.burst[1]);
+    } else if (!t) m.burst = 0;
+    if (m.burst > 0 && m.cool <= 0) {
+      mgShoot(m, A.dmg, A.err);
+      m.burst--;
+      if (m.burst <= 0) m.fireT = rand(A.pause[0], A.pause[1]);
+    }
+  }
+
+  // MG 42 on its bipod, resting on the parapet; seen from above
+  function drawMG(g, m) {
+    g.save();
+    g.translate(m.x, m.y);
+    // the gunner's seat: an ammunition crate on the duckboards
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(-11, 20, 24, 14);
+    g.fillStyle = '#6a5034'; g.fillRect(-12, 18, 24, 13);
+    g.fillStyle = '#4a3624'; g.fillRect(-12, 18, 24, 2); g.fillRect(-1, 18, 2, 13);
+    // sandbag horseshoe built up on the parapet around the gun
+    const bags = [[-34, 2, 0.5], [-30, -12, 0.9], [-19, -23, 0.35], [-6, -28, 0], [7, -28, 0], [20, -23, -0.35], [31, -12, -0.9], [35, 2, -0.5]];
+    for (const [bx, by, r] of bags) {
+      g.save(); g.translate(bx, by); g.rotate(r);
+      g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(2, 3, 11, 6.5, 0, 0, TAU); g.fill();
+      g.fillStyle = '#c4ab7e'; g.strokeStyle = '#7d6847'; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(0, 0, 11, 6.5, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,240,200,0.25)'; g.beginPath(); g.ellipse(-2, -2, 6, 2.5, 0, 0, TAU); g.fill();
+      g.restore();
+    }
+    // ammunition box beside the gun
+    g.fillStyle = '#4b5240'; g.fillRect(-26, 4, 12, 9);
+    g.fillStyle = '#2f3428'; g.fillRect(-26, 4, 12, 2);
+    g.rotate(m.aim);
+    g.scale(1.3, 1.3);
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(-14, -1, 50, 6);
+    g.translate(-m.recoil, 0);
+    // bipod legs
+    g.strokeStyle = '#2a2a2a'; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(24, 0); g.lineTo(30, -7); g.moveTo(24, 0); g.lineTo(30, 7); g.stroke();
+    // belt feeding in from the left
+    g.fillStyle = '#c9a24a';
+    for (let i = 0; i < 5; i++) g.fillRect(-2 + i * 0.5, -6 - i * 2.2, 2.2, 1.6);
+    // stock, receiver, perforated barrel jacket, muzzle
+    g.fillStyle = '#26231f'; g.fillRect(-16, -2.5, 11, 5);
+    g.fillStyle = '#3a3c3a'; g.fillRect(-6, -3.5, 16, 7);
+    g.fillStyle = '#555a56'; g.fillRect(-4, -2.5, 8, 2);
+    g.fillStyle = '#323432'; g.fillRect(10, -2.6, 22, 5.2);
+    g.fillStyle = '#121212'; for (let x = 12; x < 30; x += 4) g.fillRect(x, -1.2, 2, 2.4);
+    g.fillStyle = '#1a1a1a'; g.fillRect(32, -1.8, 6, 3.6);
+    if (m.flash > 0) {
+      g.fillStyle = 'rgba(255,220,120,0.95)';
+      g.beginPath(); g.moveTo(38, -4); g.lineTo(38 + rand(10, 18), 0); g.lineTo(38, 4); g.fill();
+      g.fillStyle = 'rgba(255,255,220,0.9)'; g.beginPath(); g.arc(40, 0, 3.5, 0, TAU); g.fill();
+    }
+    g.restore();
   }
 
   // Friendly armour stays dug in behind the rear wall and lobs shells over the trench,
@@ -1486,13 +1595,15 @@
     for (const e of game.enemies) if (e.alive && inView(e.x, e.y, 120)) list.push({ y: e.y + (e.kind === 'tank' ? 30 : 0), e });
     for (const z of game.panzers) if (inView(z.x, z.y, 120)) list.push({ y: z.y - 30, e: z });
     for (const a of game.allies) if (a.alive && inView(a.x, a.y, 60)) list.push({ y: a.y, e: a });
+    for (const m of game.mgs) if (inView(m.x, m.y, 60)) list.push({ y: m.y, mg: m });
     if (game.player.alive) list.push({ y: game.player.y, e: game.player });
     list.sort((a, b) => a.y - b.y);
     for (const it of list) {
       if (it.prop) drawProp(g, img, it.prop);
+      else if (it.mg) drawMG(g, it.mg);
       else if (it.e.kind === 'tank' || it.e.kind === 'panzer') drawTank(g, it.e);
       else if (it.e === game.player) drawSoldier(g, it.e, curWeapon(it.e).def);
-      else drawSoldier(g, it.e, it.e.weapon.def);
+      else drawSoldier(g, it.e, it.e.mg && !it.e.moving ? null : it.e.weapon.def);
     }
     // marker over the player so they stand out among their comrades
     if (game.state === 'play' && game.player.alive) {

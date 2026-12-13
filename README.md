@@ -42,6 +42,10 @@ Then browse to http://localhost:8000. Opening the file directly (`file://`) also
   an officer at their posts. Everyone fires over the parapet when standing right behind it; from
   further back it stops most bullets. You can climb the parapet to go over the top, but you are
   slowed while crossing it and exposed beyond it.
+- **MG 42 nests.** Four of the posts are sandbagged MG 42 emplacements. Their gunners sit behind the
+  guns and sweep the ground in front of the trench in long bursts, pausing to change belts.
+- **Friendly Panzers** sit dug in behind the rear wall and shell attackers, preferring tanks.
+  Enemy tanks stop on a firing line short of the trench instead of driving into it.
 - **Your comrades** pick targets and fight on their own. Fallen soldiers are replaced between
   waves by reinforcements who come up the communication trenches.
 - **Waves.** Each wave brings more infantry. Riflemen arrive first, then PPSh gunners, assault
@@ -50,7 +54,8 @@ Then browse to http://localhost:8000. Opening the file directly (`file://`) also
   grenades and ranges artillery onto the trench: run when you hear the whistle and see the red marker.
 - **Tanks** shrug off small-arms fire. Rifles do some damage, but grenades are your real
   anti-tank weapon. Tanks crush wire, hedgehogs and crates in their path and leave burning wrecks.
-- **Weapons.** All 17 guns from the weapon pack are in the game. You start with a Kar98k and a
+- **Weapons.** The 11 Eastern Front guns from the weapon pack are in the game (the British and
+  American guns are left out). You start with a Kar98k and a
   Luger. Enemy weapons drop from the dead. Between waves a supply crate lands in the trench with a
   new weapon (MP 40, StG 44, scoped Kar98k…) plus ammo, a medkit and grenades.
 - **Cover.** Walls, sandbags, crates, logs and wrecks stop bullets. Barbed wire slows you down.

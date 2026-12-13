@@ -140,10 +140,10 @@ def frost(im, k):
     return out
 
 
+# Eastern Front weapons only; the British and American guns in the pack are left out.
 WEAPON_FILES = [
     'TT', 'LugerP08', 'MosinNagant_0', 'MosinNagant_1', 'Mouser98k_0', 'Mouser98k_1',
-    'LeeEnfieldMK2_0', 'LeeEnfieldMK2_1', 'M1Garand', 'PPSH41_0', 'PPSH41_1',
-    'MP40_0', 'MP40_1', 'StenMK2', 'Thompson', 'TommyGun', 'StG44',
+    'PPSH41_0', 'PPSH41_1', 'MP40_0', 'MP40_1', 'StG44',
 ]
 
 
